@@ -1175,17 +1175,7 @@
       timeEl.className = "meta-time";
       timeEl.textContent = formatDate(img.processedAt || img.createdAt);
 
-      if (img.status === "PENDING") {
-        const jobDelBtn = document.createElement("button");
-        jobDelBtn.type = "button";
-        jobDelBtn.className = "job-del-btn";
-        jobDelBtn.textContent = "✕ " + (lang === "en" ? "Delete" : "Xóa");
-        jobDelBtn.title = lang === "en" ? "Delete this job" : "Xóa bản ghi này";
-        jobDelBtn.addEventListener("click", () => deleteImage(img, jobDelBtn));
-        row.append(idEl, statusEl, detail, timeEl, jobDelBtn);
-      } else {
-        row.append(idEl, statusEl, detail, timeEl);
-      }
+      row.append(idEl, statusEl, detail, timeEl);
       list.append(row);
     }
   }
@@ -1291,15 +1281,6 @@
         pend.textContent = lang === "en" ? "Processing…" : "Đang kiểm duyệt…";
         actions.append(pend);
       }
-
-      // Nút Xóa ảnh bằng tay cho từng bức ảnh riêng biệt
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "danger-btn small-btn";
-      delBtn.textContent = lang === "en" ? "🗑 Delete" : "🗑 Xóa";
-      delBtn.title = lang === "en" ? "Delete this photo" : "Xóa bức ảnh này";
-      delBtn.addEventListener("click", () => deleteImage(img, delBtn));
-      actions.append(delBtn);
 
       meta.append(actions);
 
