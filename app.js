@@ -305,10 +305,28 @@
     clear: () => safeStorage.remove("ig_tokens"),
   };
 
-  // Clear any old dismissed items storage so no photo is hidden
-  try {
-    localStorage.removeItem("imageguard_dismissed_pending_ids");
-  } catch {}
+  // Persistent tracking of deleted image IDs to prevent polling from reloading them
+  const DELETED_IDS_KEY = "imageguard_deleted_image_ids";
+
+  function getDeletedImageIds() {
+    try {
+      const raw = localStorage.getItem(DELETED_IDS_KEY);
+      return new Set(raw ? JSON.parse(raw) : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function addDeletedImageId(id) {
+    if (!id) return;
+    try {
+      const s = getDeletedImageIds();
+      s.add(id);
+      localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(Array.from(s)));
+    } catch (e) {
+      console.warn("Could not persist deleted ID", e);
+    }
+  }
 
   function hasPlaceholderConfig() {
     return (
@@ -916,6 +934,10 @@
       triggerBtn.textContent = lang === "en" ? "Deleting…" : "Đang xóa…";
     }
 
+    // Persist deleted imageId so polling/re-fetch never reloads this photo
+    addDeletedImageId(img.imageId);
+
+    // Call backend API (DELETE /images/{imageId})
     try {
       await api(`/images/${encodeURIComponent(img.imageId)}`, {
         method: "DELETE",
@@ -972,8 +994,10 @@
       data = await api(qs ? `/images?${qs}` : "/images");
     }
 
-    const images = data.images || [];
-    const summary = data.summary || computeSummary(images);
+    const deletedSet = getDeletedImageIds();
+    const rawImages = data.images || [];
+    const images = rawImages.filter((i) => !deletedSet.has(i.imageId));
+    const summary = computeSummary(images);
     cachedUserItems = images;
     cachedUserSummary = summary;
 
