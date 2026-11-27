@@ -323,12 +323,7 @@
               <h1 id="pipelineHeading" data-i18n="pl_title">Luồng xử lý tự động</h1>
               <p class="muted" data-i18n="pl_sub">Kiến trúc hướng sự kiện từ khi ảnh vào Amazon S3 đến lúc hoàn tất chấm điểm và cảnh báo.</p>
             </div>
-            <div class="toolbar-actions">
-              <button id="plCleanBtn" type="button" class="danger-btn hidden" title="Xóa tất cả ảnh đang bị kẹt giữa luồng kiểm duyệt">
-                🗑 <span data-i18n="clean_stuck">Xóa ảnh kẹt</span> (<span id="plCleanCount">0</span>)
-              </button>
-              <button id="plRefreshBtn" type="button" data-i18n="refresh">Làm mới</button>
-            </div>
+            <button id="plRefreshBtn" type="button" data-i18n="refresh">Làm mới</button>
           </div>
 
           <section class="panel">
@@ -409,12 +404,7 @@
                   <button type="button" class="seg-btn" data-status="PENDING">Đang kiểm duyệt</button>
                 </div>
               </div>
-              <div class="toolbar-actions">
-                <button id="cleanPendingBtn" type="button" class="danger-btn hidden" title="Xóa tất cả ảnh đang bị kẹt giữa luồng kiểm duyệt">
-                  🗑 <span data-i18n="clean_stuck">Xóa tất cả ảnh kẹt</span> (<span id="cleanPendingCount">0</span>)
-                </button>
-                <button id="refreshBtn" type="button" data-i18n="refresh">Làm mới</button>
-              </div>
+              <button id="refreshBtn" type="button" data-i18n="refresh">Làm mới</button>
             </div>
 
             <div id="vaultMessage" class="status-message" role="status" aria-live="polite"></div>

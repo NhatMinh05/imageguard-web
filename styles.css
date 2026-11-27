@@ -1727,6 +1727,26 @@ button:disabled {
   color: #ffffff;
 }
 
+.locked-badge {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--bad);
+  background: rgba(239, 68, 68, 0.12);
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.pending-badge {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--warn);
+  background: rgba(245, 158, 11, 0.12);
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
 .locked-note {
   margin-top: auto;
   padding-top: 8px;

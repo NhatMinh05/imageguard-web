@@ -305,39 +305,10 @@
     clear: () => safeStorage.remove("ig_tokens"),
   };
 
-  // ---------- Dismissed Stuck Pending Items Storage ----------
-  const DISMISSED_KEY = "imageguard_dismissed_pending_ids";
-
-  function getDismissedImageIds() {
-    try {
-      const raw = localStorage.getItem(DISMISSED_KEY);
-      return new Set(raw ? JSON.parse(raw) : []);
-    } catch {
-      return new Set();
-    }
-  }
-
-  function addDismissedImageId(imageId) {
-    if (!imageId) return;
-    try {
-      const set = getDismissedImageIds();
-      set.add(imageId);
-      localStorage.setItem(DISMISSED_KEY, JSON.stringify(Array.from(set)));
-    } catch (e) {
-      console.warn("Could not save dismissed imageId", e);
-    }
-  }
-
-  function addDismissedImageIds(imageIds) {
-    if (!imageIds || !imageIds.length) return;
-    try {
-      const set = getDismissedImageIds();
-      imageIds.forEach((id) => set.add(id));
-      localStorage.setItem(DISMISSED_KEY, JSON.stringify(Array.from(set)));
-    } catch (e) {
-      console.warn("Could not save dismissed imageIds", e);
-    }
-  }
+  // Clear any old dismissed items storage so no photo is hidden
+  try {
+    localStorage.removeItem("imageguard_dismissed_pending_ids");
+  } catch {}
 
   function hasPlaceholderConfig() {
     return (
@@ -694,12 +665,11 @@
     }
 
     try {
-      const { imageId, uploadUrl, contentType } = await api("/upload-url", {
+      const { uploadUrl, contentType } = await api("/upload-url", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ contentType: item.file.type }),
       });
-      item.imageId = imageId;
       item.detail = lang === "en" ? "Uploading to S3…" : "Đang tải lên S3…";
       renderQueue();
 
@@ -713,10 +683,6 @@
       item.progress = 100;
       item.detail = lang === "en" ? "Uploaded, awaiting AI check…" : "Đã lên S3, chờ AI kiểm duyệt…";
     } catch (err) {
-      if (item.imageId) {
-        addDismissedImageId(item.imageId);
-        api(`/images/${encodeURIComponent(item.imageId)}`, { method: "DELETE" }).catch(() => {});
-      }
       item.state = "error";
       item.detail = err.message || "Tải lên thất bại.";
     }
@@ -936,12 +902,13 @@
     }
   }
 
-  // ---------- Delete Stuck Pending Images ----------
-  async function deletePendingImage(img, triggerBtn) {
+  // ---------- Manual Single-Image Deletion (Any Status: Approved, Rejected, Pending) ----------
+  async function deleteImage(img, triggerBtn) {
+    const statusText = t(`status_${img.status}`);
     const confirmMsg =
       lang === "en"
-        ? `Are you sure you want to delete this stuck pending image (${img.imageId.slice(0, 8)})?`
-        : `Bạn có chắc muốn xóa bản ghi ảnh bị kẹt này không (${img.imageId.slice(0, 8)})?`;
+        ? `Are you sure you want to delete this ${img.status} photo (${img.imageId.slice(0, 8)})?`
+        : `Bạn có chắc chắn muốn xóa bức ảnh này không (${statusText} - mã ${img.imageId.slice(0, 8)})?`;
     if (!window.confirm(confirmMsg)) return;
 
     if (triggerBtn) {
@@ -949,9 +916,6 @@
       triggerBtn.textContent = lang === "en" ? "Deleting…" : "Đang xóa…";
     }
 
-    addDismissedImageId(img.imageId);
-
-    // Call backend API (DELETE /images/{imageId})
     try {
       await api(`/images/${encodeURIComponent(img.imageId)}`, {
         method: "DELETE",
@@ -960,7 +924,7 @@
       console.warn("Backend DELETE request:", err.message);
     }
 
-    // Immediately update local cache and views
+    // Xóa ngay lập tức khỏi bộ nhớ hiển thị trên web
     cachedUserItems = (cachedUserItems || []).filter((i) => i.imageId !== img.imageId);
     cachedUserSummary = computeSummary(cachedUserItems);
 
@@ -976,51 +940,8 @@
 
     showToast(
       lang === "en"
-        ? `Deleted stuck image ${img.imageId.slice(0, 8)}.`
-        : `Đã xóa ảnh bị kẹt ${img.imageId.slice(0, 8)} thành công.`,
-      "info",
-    );
-  }
-
-  async function cleanAllPendingImages() {
-    const pendingItems = (cachedUserItems || []).filter((i) => i.status === "PENDING");
-    if (!pendingItems.length) {
-      showToast(lang === "en" ? "No stuck pending images found." : "Không có ảnh nào đang bị kẹt.", "info");
-      return;
-    }
-
-    const confirmMsg =
-      lang === "en"
-        ? `Are you sure you want to remove all ${pendingItems.length} stuck pending images?`
-        : `Bạn có chắc muốn xóa toàn bộ ${pendingItems.length} ảnh đang bị kẹt giữa luồng kiểm duyệt không?`;
-    if (!window.confirm(confirmMsg)) return;
-
-    const ids = pendingItems.map((i) => i.imageId);
-    addDismissedImageIds(ids);
-
-    // Attempt backend delete in parallel
-    Promise.allSettled(
-      ids.map((id) =>
-        api(`/images/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {}),
-      ),
-    );
-
-    // Immediately clear from memory
-    cachedUserItems = (cachedUserItems || []).filter((i) => i.status !== "PENDING");
-    cachedUserSummary = computeSummary(cachedUserItems);
-
-    renderVaultStats(cachedUserSummary);
-    renderGallery(cachedUserItems);
-    renderOverview(cachedUserItems, cachedUserSummary);
-    renderPipeline(cachedUserItems, cachedUserSummary);
-    renderActivity(cachedUserItems);
-
-    clearTimeout(pollTimer);
-
-    showToast(
-      lang === "en"
-        ? `Cleaned up ${ids.length} stuck pending images.`
-        : `Đã dọn dẹp sạch toàn bộ ${ids.length} ảnh bị kẹt.`,
+        ? `Deleted photo ${img.imageId.slice(0, 8)}.`
+        : `Đã xóa ảnh ${img.imageId.slice(0, 8)} thành công.`,
       "info",
     );
   }
@@ -1051,10 +972,8 @@
       data = await api(qs ? `/images?${qs}` : "/images");
     }
 
-    const dismissed = getDismissedImageIds();
-    const rawImages = data.images || [];
-    const images = rawImages.filter((i) => !dismissed.has(i.imageId));
-    const summary = computeSummary(images);
+    const images = data.images || [];
+    const summary = data.summary || computeSummary(images);
     cachedUserItems = images;
     cachedUserSummary = summary;
 
@@ -1094,28 +1013,6 @@
     const pendingBadge = $("navPendingBadge");
     pendingBadge.textContent = String(summary.pending ?? 0);
     pendingBadge.classList.toggle("hidden", (summary.pending ?? 0) === 0);
-
-    const cleanBtn = $("cleanPendingBtn");
-    if (cleanBtn) {
-      if ((summary.pending ?? 0) > 0) {
-        cleanBtn.classList.remove("hidden");
-        const countEl = $("cleanPendingCount");
-        if (countEl) countEl.textContent = String(summary.pending ?? 0);
-      } else {
-        cleanBtn.classList.add("hidden");
-      }
-    }
-
-    const plCleanBtn = $("plCleanBtn");
-    if (plCleanBtn) {
-      if ((summary.pending ?? 0) > 0) {
-        plCleanBtn.classList.remove("hidden");
-        const plCountEl = $("plCleanCount");
-        if (plCountEl) plCountEl.textContent = String(summary.pending ?? 0);
-      } else {
-        plCleanBtn.classList.add("hidden");
-      }
-    }
   }
 
   function renderOverview(images, summary) {
@@ -1259,8 +1156,8 @@
         jobDelBtn.type = "button";
         jobDelBtn.className = "job-del-btn";
         jobDelBtn.textContent = "✕ " + (lang === "en" ? "Delete" : "Xóa");
-        jobDelBtn.title = lang === "en" ? "Delete stuck pending job" : "Xóa bản ghi bị kẹt";
-        jobDelBtn.addEventListener("click", () => deletePendingImage(img, jobDelBtn));
+        jobDelBtn.title = lang === "en" ? "Delete this job" : "Xóa bản ghi này";
+        jobDelBtn.addEventListener("click", () => deleteImage(img, jobDelBtn));
         row.append(idEl, statusEl, detail, timeEl, jobDelBtn);
       } else {
         row.append(idEl, statusEl, detail, timeEl);
@@ -1337,9 +1234,10 @@
         meta.append(tags);
       }
 
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+
       if (img.status === "APPROVED") {
-        const actions = document.createElement("div");
-        actions.className = "card-actions";
         if (img.isPublic) {
           const pubBadge = document.createElement("span");
           pubBadge.className = "pub-badge";
@@ -1358,32 +1256,28 @@
           pubBtn.addEventListener("click", () => togglePublish(img, pubBtn));
           actions.append(pubBtn);
         }
-        meta.append(actions);
       } else if (img.status === "REJECTED") {
-        const locked = document.createElement("p");
-        locked.className = "locked-note";
-        locked.textContent =
-          lang === "en"
-            ? "Cannot publish (policy violation)"
-            : "Không thể xuất bản (vi phạm kiểm duyệt)";
-        meta.append(locked);
-      } else if (img.status === "PENDING") {
-        const actions = document.createElement("div");
-        actions.className = "card-actions pending-actions";
-
-        const delBtn = document.createElement("button");
-        delBtn.type = "button";
-        delBtn.className = "danger-btn small-btn";
-        delBtn.textContent = lang === "en" ? "🗑 Delete stuck item" : "🗑 Xóa ảnh kẹt";
-        delBtn.title =
-          lang === "en"
-            ? "Remove this orphaned/stuck upload record"
-            : "Xóa bản ghi ảnh chờ duyệt bị kẹt này";
-        delBtn.addEventListener("click", () => deletePendingImage(img, delBtn));
-
-        actions.append(delBtn);
-        meta.append(actions);
+        const locked = document.createElement("span");
+        locked.className = "locked-badge";
+        locked.textContent = lang === "en" ? "Blocked" : "Bị chặn";
+        actions.append(locked);
+      } else {
+        const pend = document.createElement("span");
+        pend.className = "pending-badge";
+        pend.textContent = lang === "en" ? "Processing…" : "Đang kiểm duyệt…";
+        actions.append(pend);
       }
+
+      // Nút Xóa ảnh bằng tay cho từng bức ảnh riêng biệt
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "danger-btn small-btn";
+      delBtn.textContent = lang === "en" ? "🗑 Delete" : "🗑 Xóa";
+      delBtn.title = lang === "en" ? "Delete this photo" : "Xóa bức ảnh này";
+      delBtn.addEventListener("click", () => deleteImage(img, delBtn));
+      actions.append(delBtn);
+
+      meta.append(actions);
 
       item.append(thumb, meta);
       gallery.append(item);
@@ -1891,8 +1785,6 @@
       loadImages().catch((e) => showVaultMessage(e.message, true));
     });
   }
-  if ($("cleanPendingBtn")) $("cleanPendingBtn").addEventListener("click", cleanAllPendingImages);
-  if ($("plCleanBtn")) $("plCleanBtn").addEventListener("click", cleanAllPendingImages);
   $("refreshFeedBtn").addEventListener("click", () => {
     loadPublicFeed().catch((e) => showFeedMessage(e.message, true));
   });
